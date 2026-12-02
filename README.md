@@ -39,33 +39,33 @@ python3 bench/compare.py --rounds 9 --openssl-jobs 8
 
 The comparison uses Python 3.9+, Bash, `cut`, uutils `cksum` with SHA-3 support, `sha3sum.perl`, and OpenSSL. Use `--workload` to select a case or `--baseline /path/to/sha3sum` to compare two builds. Each tool gets a warmup before the timed runs. The harness shuffles the command order, includes process startup, and checks every generated digest and filename against the expected output. For verification it also checks that a deliberately corrupted manifest fails.
 
-### SHA3-256 on an Intel Core i7-10610U
+### SHA3-256 on Bigfoot
 
-![SHA3-256 benchmark comparison. On 32 one-MiB files, sha3sum reached 2,613 MiB/s versus 1,039 MiB/s for eight OpenSSL processes. Throughput and elapsed times for all seven workloads follow in the data tables.](bench/comparison.png)
+![Bigfoot SHA3-256 benchmark. On 32 one-MiB files, sha3sum reached 3,135 MiB/s versus 2,076 MiB/s for eight OpenSSL processes. All seven workloads are listed in the data tables below.](bench/comparison.png)
 
 <details>
 <summary>Benchmark data and methodology</summary>
 
-Measurements used warm filesystem caches on Linux, four cores and eight hardware threads, and default worker selection. The installed binary was built with rustc 1.100.1, thin LTO and 16 codegen units. The other tools were uutils `cksum` 0.12.0, `sha3sum.perl` 1.05 and OpenSSL 4.0.3.
+Bigfoot runs Ubuntu 26.04.1 LTS on an Intel Core i9-12900 with 16 cores and 24 hardware threads. Measurements used warm filesystem caches and default worker selection. We built the release on Bigfoot with rustc 1.98.1, fat LTO and one codegen unit. The other tools were uutils `cksum` 0.10.0, `sha3sum.perl` 1.05 and OpenSSL 3.5.5.
 
 Throughput in MiB/s, median of nine runs. Each row covers 32 MiB of input. The OpenSSL ×8 column splits the files among eight concurrent `openssl dgst` processes and includes their startup time.
 
 | Workload | sha3sum | cksum | Perl | OpenSSL | OpenSSL ×8 |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 1 × 32 MiB | 404 | 52 | 195 | 357 | — |
-| 8 × 4 MiB | 1,209 | 52 | 181 | 340 | 918 |
-| 32 × 1 MiB | 2,613 | 52 | 182 | 352 | 1,039 |
-| 64 files alternating 1022 KiB and 2 KiB | 1,440 | 52 | 187 | 351 | 949 |
-| Verify 32 × 1 MiB | 2,089 | 51 | 181 | — | — |
+| 1 × 32 MiB | 654 | 226 | 319 | 542 | — |
+| 8 × 4 MiB | 2,893 | 227 | 322 | 541 | 2,125 |
+| 32 × 1 MiB | 3,135 | 230 | 317 | 541 | 2,076 |
+| 64 files alternating 1022 KiB and 2 KiB | 3,068 | 225 | 318 | 538 | 2,123 |
+| Verify 32 × 1 MiB | 2,994 | 223 | 321 | — | — |
 
 End-to-end elapsed time in milliseconds. The stdin case times the full Bash pipeline from the install example.
 
 | Workload | Runs | sha3sum | cksum | Perl | OpenSSL |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Five-byte stdin pipeline | 31 | 4.47 | 4.90 | 17.57 | 4.75 |
-| 2,048 files of 128 bytes each | 9 | 4.83 | 19.52 | 44.55 | 16.17 |
+| Five-byte stdin pipeline | 31 | 3.17 | 3.39 | 13.52 | 4.15 |
+| 2,048 files of 128 bytes each | 9 | 4.27 | 11.09 | 24.58 | 9.93 |
 
-In the same run, the previous scalar build hashed 32 × 1 MiB at 1,275 MiB/s, verified that manifest at 419 MiB/s, and took 6.55 ms for 2,048 tiny files. Its single-file throughput was 409 MiB/s and its five-byte pipeline took 4.30 ms. CPU model, filesystem cache state and system load affect these measurements.
+In a separate nine-run comparison on the same 32 × 1 MiB workload, sha3sum reached 3,272 MiB/s and 24 concurrent OpenSSL processes reached 2,585 MiB/s. Reproduce it with `python3 bench/compare.py --workload batch --rounds 9 --openssl-jobs 24`.
 
 To redraw the image from these tables, run `python3 bench/render_comparison.py` with Matplotlib installed.
 

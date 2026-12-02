@@ -63,7 +63,8 @@ def main():
     box(LEFT, 21, RIGHT - LEFT, 1, RULE)
     box(LEFT, 20, 88, 3, ELECTRIC)
     label(LEFT, 59, "SHA3-256 benchmarks", 40, bold=True)
-    label(LEFT, 97, "Intel Core i7-10610U   ·   4 cores / 8 threads   ·   Linux, warm cache", 16, MUTED)
+    label(LEFT, 97, "Bigfoot   ·   Intel Core i9-12900   ·   16 cores / 24 threads   ·   Linux, warm cache",
+          16, MUTED)
     digest = sha3_256(b"codex").digest()
     label(RIGHT - 77, 57, 'stdin  "codex"', 13, MUTED, mono=True, align="right")
     label(RIGHT - 77, 81, digest.hex()[:8], 20, BLUE, mono=True, bold=True, align="right")
