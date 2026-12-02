@@ -4,6 +4,8 @@ A dedicated SHA-3 checksum utility in pure Rust with zero crate dependencies. It
 
 ## Install and use
 
+Download a Linux x86-64 or AArch64 binary from the [GitHub releases](https://github.com/nilket-com/sha3sum/releases), or install from a source checkout with Cargo.
+
 ```sh
 cargo install --path . --locked --offline
 printf 'codex' | sha3sum | cut -c 1-8
@@ -33,9 +35,12 @@ Verification reads regular manifests in windows of up to 2,048 records. When a m
 
 ```sh
 cargo test --offline --locked
+python3 tests/fuzz.py --seed 0x5a3202 --cases 1024
 cargo build --release --offline --locked
 python3 bench/compare.py --rounds 9 --openssl-jobs 32
 ```
+
+The differential fuzzer generates a byte message and an ASCII bit stream for each case of each algorithm. It checks one-shot and streaming results, SHAKE output lengths across squeeze boundaries, and four-way lane refills on AVX2 machines. Expected outputs come from Python 3.9+ `hashlib` for bytes and Perl `Digest::SHA3` for bit strings. Both are test-only dependencies. To replay the same inputs on another CPU, pass `--write-corpus cases.tsv`, then run `SHA3SUM_FUZZ_CORPUS=cases.tsv cargo test --release --offline --locked --test differential -- --ignored --nocapture`. A mismatch reports the corpus line and hashing path.
 
 The comparison uses Python 3.9+, Bash, `cut`, uutils `cksum` with SHA-3 support, `sha3sum.perl`, and OpenSSL. Use `--workload` to select a case or `--baseline /path/to/sha3sum` to compare two builds. Each tool gets a warmup before the timed runs. The harness shuffles the command order, includes process startup, and checks every generated digest and filename against the expected output. For verification it also checks that a deliberately corrupted manifest fails.
 
