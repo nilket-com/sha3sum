@@ -3,6 +3,7 @@ mod batch;
 mod input;
 mod manifest;
 mod scheduler;
+mod topology;
 
 use scheduler::{Job, Scheduler, WINDOW};
 use std::ffi::OsStr;
