@@ -25,7 +25,7 @@ The default output uses a hex digest, a space, a mode marker, and the filename. 
 
 By default the program hashes the exact input bytes. The `-b` option adds a binary marker. Use `--universal` to normalize every CRLF or CR to LF, including in binary-looking input. Use `--bits` to hash a stream of ASCII bits, ignoring everything except `0` and `1`. Unix filenames retain their original bytes. Newlines, carriage returns and backslashes are escaped in manifest records. For filenames containing a carriage return, use this verifier or a verifier that supports the `\r` escape.
 
-Generation and verification both hash independent regular files in parallel and report results in input order. On x86-64 CPUs with AVX2, a worker can hash four files at once when a batch contains enough large inputs. A single file or stdin uses the scalar implementation, which detects BMI1/BMI2 on x86-64 and has a portable fallback. Set `-j N` to limit the number of concurrently open data files, or `-j 1` to process them one at a time. Stdin and special files such as FIFOs are read in argument order.
+Generation and verification both hash independent regular files in parallel and report results in input order. On x86-64 CPUs with AVX2, a worker can hash four files at once when a batch contains enough large inputs. On Linux the scheduler counts the physical cores available to the process when sizing the four-way worker pool. Smaller batches can use scalar workers on separate files. A single file or stdin uses the scalar implementation, which detects BMI1/BMI2 on x86-64 and has a portable fallback. Set `-j N` to limit the number of concurrently open data files, or `-j 1` to process them one at a time. Stdin and special files such as FIFOs are read in argument order.
 
 Verification reads regular manifests in windows of up to 2,048 records. When a manifest arrives over a pipe, it reports completed records before waiting for more input. See `sha3sum --help` for the full option list.
 
@@ -34,39 +34,61 @@ Verification reads regular manifests in windows of up to 2,048 records. When a m
 ```sh
 cargo test --offline --locked
 cargo build --release --offline --locked
-python3 bench/compare.py --rounds 9 --openssl-jobs 8
+python3 bench/compare.py --rounds 9 --openssl-jobs 32
 ```
 
 The comparison uses Python 3.9+, Bash, `cut`, uutils `cksum` with SHA-3 support, `sha3sum.perl`, and OpenSSL. Use `--workload` to select a case or `--baseline /path/to/sha3sum` to compare two builds. Each tool gets a warmup before the timed runs. The harness shuffles the command order, includes process startup, and checks every generated digest and filename against the expected output. For verification it also checks that a deliberately corrupted manifest fails.
 
-### SHA3-256 on Bigfoot
+### SHA3-256 on Strix
 
-![Bigfoot SHA3-256 benchmark. On 32 one-MiB files, sha3sum reached 3,135 MiB/s versus 2,076 MiB/s for eight OpenSSL processes. All seven workloads are listed in the data tables below.](bench/comparison.png)
+![Strix SHA3-256 throughput and elapsed time. Across 384 four-MiB files, sha3sum reached 14.07 GiB/s and 32 concurrent OpenSSL processes reached 10.82 GiB/s. The data tables below cover all eight workloads.](bench/comparison.png)
 
 <details>
 <summary>Benchmark data and methodology</summary>
 
-Bigfoot runs Ubuntu 26.04.1 LTS on an Intel Core i9-12900 with 16 cores and 24 hardware threads. Measurements used warm filesystem caches and default worker selection. We built the release on Bigfoot with rustc 1.98.1, fat LTO and one codegen unit. The other tools were uutils `cksum` 0.10.0, `sha3sum.perl` 1.05 and OpenSSL 3.5.5.
+Strix runs Ubuntu 26.04.1 LTS on an Intel Core i9-14900K. All eight performance cores and 16 efficiency cores were online, giving the scheduler 32 hardware threads. The release was built on Strix with rustc 1.98.1, fat LTO and one codegen unit. The comparison used uutils `cksum` 0.10.0, `sha3sum.perl` 1.05 and OpenSSL 3.5.5. [Benchmarked source](https://github.com/nilket-com/sha3sum/tree/4da7669a732a9a328505bcfc297d0c31f957fb0514d1587662c6057a5775e705)
 
-Throughput in MiB/s, median of nine runs. Each row covers 32 MiB of input. The OpenSSL ×8 column splits the files among eight concurrent `openssl dgst` processes and includes their startup time.
+**File throughput in GiB/s.** Each figure is the median of nine runs on warm files. The sustained run hashes 1.5 GiB from 384 files. Each other row covers 32 MiB. The OpenSSL pool splits the inputs among eight processes for the eight-file workload and 32 for larger batches. Timings include process startup. The benchmark prints MiB/s, with 1,024 MiB/s to one GiB/s. The earlier scheduler was also timed in the tool comparison using the optional `--baseline` argument.
 
-| Workload | sha3sum | cksum | Perl | OpenSSL | OpenSSL ×8 |
+| Workload | sha3sum | cksum | Perl | OpenSSL | OpenSSL pool |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 1 × 32 MiB | 654 | 226 | 319 | 542 | — |
-| 8 × 4 MiB | 2,893 | 227 | 322 | 541 | 2,125 |
-| 32 × 1 MiB | 3,135 | 230 | 317 | 541 | 2,076 |
-| 64 files alternating 1022 KiB and 2 KiB | 3,068 | 225 | 318 | 538 | 2,123 |
-| Verify 32 × 1 MiB | 2,994 | 223 | 321 | — | — |
+| 384 × 4 MiB | 14.07 | 0.30 | 0.45 | 0.74 | 10.82 |
+| 1 × 32 MiB | 0.85 | 0.29 | 0.40 | 0.69 | — |
+| 8 × 4 MiB | 3.28 | 0.28 | 0.40 | 0.69 | 1.79 |
+| 32 × 1 MiB | 3.71 | 0.28 | 0.39 | 0.68 | 2.90 |
+| 64 files alternating 1022 KiB and 2 KiB | 4.32 | 0.28 | 0.40 | 0.66 | 2.92 |
+| Verify 32 × 1 MiB | 5.05 | 0.28 | 0.39 | — | — |
 
-End-to-end elapsed time in milliseconds. The stdin case times the full Bash pipeline from the install example.
+**Effect of the scheduler change.** In 13 paired rounds on Strix, throughput for 96 four-MiB files went from 7.35 to 10.74 GiB/s. At 192 files it went from 10.83 to 11.90 GiB/s. At 384 files the two builds finished about 1% apart, at 13.84 and 13.70 GiB/s respectively.
+
+**Core scaling on 384 × 4 MiB.** A separate run compared the same executable across CPU affinity masks, with one warmup followed by 13 shuffled rounds. P denotes a performance core and E an efficiency core. The first four masks allow one logical CPU per listed physical core. Default affinity makes all 32 logical CPUs available to the scheduler.
+
+| CPU affinity | GiB/s |
+| --- | ---: |
+| 8P | 10.67 |
+| 8P + 4E | 12.49 |
+| 8P + 8E | 13.10 |
+| 8P + 16E | 13.67 |
+| Default affinity | 13.68 |
+
+**End-to-end elapsed time in milliseconds.** The stdin case times the full Bash pipeline from the install example.
 
 | Workload | Runs | sha3sum | cksum | Perl | OpenSSL |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Five-byte stdin pipeline | 31 | 3.17 | 3.39 | 13.52 | 4.15 |
-| 2,048 files of 128 bytes each | 9 | 4.27 | 11.09 | 24.58 | 9.93 |
+| Five-byte stdin pipeline | 31 | 2.61 | 2.79 | 14.32 | 3.38 |
+| 2,048 files of 128 bytes each | 9 | 3.48 | 8.67 | 20.77 | 8.05 |
 
-In a separate nine-run comparison on the same 32 × 1 MiB workload, sha3sum reached 3,272 MiB/s and 24 concurrent OpenSSL processes reached 2,585 MiB/s. Reproduce it with `python3 bench/compare.py --workload batch --rounds 9 --openssl-jobs 24`.
+Run just the 1.5 GiB comparison with `python3 bench/compare.py --workload sustained --rounds 9 --openssl-jobs 32`. To repeat the affinity sweep on this Strix configuration, run the following command.
 
-To redraw the image from these tables, run `python3 bench/render_comparison.py` with Matplotlib installed.
+```sh
+pcores=0,2,4,6,8,10,12,14
+python3 bench/compare.py --workload sustained --rounds 13 \
+  --cpu-set "$pcores" --cpu-set "$pcores,16-19" \
+  --cpu-set "$pcores,16-23" --cpu-set "$pcores,16-31"
+```
+
+To redraw the graphic from these tables, run `python3 bench/render_comparison.py` with Matplotlib installed.
 
 </details>
+
+The [earlier Bigfoot comparison](https://github.com/nilket-com/sha3sum/tree/7f5a49c69abdc8f908aa061aa2c499a63bfaef63aad1fbfc28424733a5a7d9bd#sha3-256-on-bigfoot) records the i9-12900 results for the previous scheduler.

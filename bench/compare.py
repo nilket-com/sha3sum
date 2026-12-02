@@ -55,28 +55,38 @@ def main():
     parser.add_argument("--binary", type=Path, default=Path("target/release/sha3sum"))
     parser.add_argument("--baseline", type=Path, help="also time an earlier sha3sum release")
     parser.add_argument("--openssl-jobs", type=int, help="also split bulk hashing across this many OpenSSL processes")
+    parser.add_argument("--cpu-set", action="append", metavar="LIST",
+                        help="compare sha3sum on this Linux CPU list against its default affinity "
+                             "for the sustained workload (repeat for multiple lists)")
     parser.add_argument("--rounds", type=int, default=5)
     parser.add_argument("--bits", type=int, choices=[224, 256, 384, 512], default=256)
-    parser.add_argument("--workload", choices=["all", "short", "single", "eight", "batch", "mixed", "check", "tiny"], default="all")
+    parser.add_argument("--workload", choices=["all", "short", "single", "eight", "batch", "mixed",
+                                              "check", "tiny", "sustained"], default="all")
     args = parser.parse_args()
     if args.rounds < 1:
         parser.error("--rounds must be positive")
     if args.openssl_jobs is not None and args.openssl_jobs < 1:
         parser.error("--openssl-jobs must be positive")
+    if args.cpu_set and (args.workload != "sustained" or args.openssl_jobs):
+        parser.error("--cpu-set requires --workload sustained and a run without --openssl-jobs")
     alg = str(args.bits)
     commands = {"sha3sum": [str(args.binary.resolve()), "-a", alg]}
     if args.baseline:
         commands["prior sha3sum"] = [str(args.baseline.resolve()), "-a", alg]
-    commands.update({
-        "cksum (uutils)": ["cksum", "-a", "sha3", "-l", alg, "--untagged"],
-        "sha3sum.perl": ["sha3sum.perl", "-a", alg],
-        "openssl dgst": ["openssl", "dgst", f"-sha3-{alg}", "-r"],
-    })
+    if args.cpu_set:
+        for cpus in args.cpu_set:
+            commands[f"CPU {cpus}"] = ["taskset", "-c", cpus, *commands["sha3sum"]]
+    else:
+        commands.update({
+            "cksum (uutils)": ["cksum", "-a", "sha3", "-l", alg, "--untagged"],
+            "sha3sum.perl": ["sha3sum.perl", "-a", alg],
+            "openssl dgst": ["openssl", "dgst", f"-sha3-{alg}", "-r"],
+        })
     rng = random.Random(202)
     patterns = {
         "single": [32 << 20], "eight": [4 << 20] * 8, "batch": [1 << 20] * 32,
         "mixed": [1022 << 10, 2 << 10] * 32, "check": [1 << 20] * 32,
-        "tiny": [128] * 2048,
+        "tiny": [128] * 2048, "sustained": [4 << 20] * 384,
     }
     with tempfile.TemporaryDirectory() as temp:
         work = Path(temp)
@@ -125,7 +135,7 @@ def main():
                             return False
                     return True
                 argv = {k: [*v, *files] for k, v in commands.items()}
-                if args.openssl_jobs and name in ("eight", "batch", "mixed"):
+                if args.openssl_jobs and name in ("eight", "batch", "mixed", "sustained"):
                     workers = min(args.openssl_jobs, len(files))
                     argv[f"openssl dgst ×{workers}"] = lambda: parallel_openssl(
                         commands["openssl dgst"], files, workers, work)
