@@ -92,3 +92,17 @@ To redraw the graphic from these tables, run `python3 bench/render_comparison.py
 </details>
 
 The [earlier Bigfoot comparison](https://github.com/nilket-com/sha3sum/tree/7f5a49c69abdc8f908aa061aa2c499a63bfaef63aad1fbfc28424733a5a7d9bd#sha3-256-on-bigfoot) records the i9-12900 results for the previous scheduler.
+
+### Single-stream SHA3-256 in memory
+
+With one 64 MiB input already in memory, sha3sum's scalar code was 11–32% faster than OpenSSL's scalar assembly on the five cores tested. OpenSSL's single-state AVX2 assembly was fastest on the i7 laptop. Throughput is in MiB/s.
+
+| CPU | sha3sum scalar | OpenSSL scalar | OpenSSL single-state AVX2 |
+| --- | ---: | ---: | ---: |
+| Laptop i7-10610U | 435 | 392 | **509** |
+| Bigfoot i9-12900, performance core | **736** | 614 | 502 |
+| Bigfoot i9-12900, efficiency core | **529** | 402 | 202 |
+| Strix i9-14900K, performance core | **935** | 784 | 635 |
+| Strix i9-14900K, efficiency core | **613** | 465 | 234 |
+
+The Rust benchmark hashes the buffer in 256 KiB chunks and finalizes the digest. The OpenSSL harness times `SHA3_absorb` on the whole 136-byte blocks in the buffer. Both report the fastest of five passes per invocation. Bigfoot and Strix runs were pinned to the listed core type. The laptop and Strix figures are medians of five invocations per implementation. [Rust benchmark](examples/bench.rs) · [OpenSSL scalar assembly generator](https://github.com/openssl/openssl/blob/78cbc7a470ca5795eec74f1ab119ec37927165b9/crypto/sha/asm/keccak1600-x86_64.pl) · [OpenSSL AVX2 assembly generator](https://github.com/openssl/openssl/blob/78cbc7a470ca5795eec74f1ab119ec37927165b9/crypto/sha/asm/keccak1600-avx2.pl)
