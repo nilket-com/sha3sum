@@ -1,0 +1,19 @@
+[package]
+name = "sha3sum"
+version = "0.1.0"
+edition = "2024"
+description = "Fast, dependency-free SHA-3 checksums"
+
+[dependencies]
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+debug = false
+strip = true
+
+[profile.bench]
+inherits = "release"
+strip = false
