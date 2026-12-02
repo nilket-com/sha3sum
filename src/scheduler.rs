@@ -96,6 +96,9 @@ impl Scheduler {
 	/// How many four-way workers to use for a group holding `large` regular
 	/// files of at least 4 KiB, or 0 to hash the group with scalar workers.
 	fn vector_workers(&self, large: usize) -> usize {
+		if large < 4 || self.vector_cap == 0 {
+			return 0;
+		}
 		vector_workers(large, self.vector_cap, topology::get())
 	}
 
